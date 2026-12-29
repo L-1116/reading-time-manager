@@ -73,6 +73,26 @@ public sealed partial class ReadingHistory
             throw new HistoryEditException("当前阅读记录尚未修改。");
 
         VerifyTime(original);
+        Export(destination);
+    }
+
+    public void Export(string destination)
+    {
+        destination = Path.GetFullPath(destination);
+        if (!Path.GetExtension(destination).Equals(".tsv", StringComparison.OrdinalIgnoreCase))
+            throw new HistoryEditException("请使用 .tsv 扩展名保存阅读记录。");
+        if (File.Exists(destination) || Directory.Exists(destination))
+            throw new HistoryEditException("该位置已有同名文件或文件夹，请换一个文件名或位置。");
+        var bytes = ToTsv();
+        // Verify the full round trip before publishing an export.
+        if (!Load(bytes).rows.SequenceEqual(rows))
+            throw new HistoryEditException("导出校验失败，TSV 记录与当前数据不一致。");
+
+        WriteExport(destination, bytes);
+    }
+
+    internal static void WriteExport(string destination, byte[] bytes)
+    {
         var temporary = Path.Combine(Path.GetDirectoryName(destination)!, $".reading-time-{Guid.NewGuid():N}.tmp");
         var created = false;
         try
@@ -80,25 +100,11 @@ public sealed partial class ReadingHistory
             using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 created = true;
-                using var writer = new StreamWriter(stream, Utf8, leaveOpen: true) { NewLine = "\n" };
-                writer.WriteLine(Header);
-                foreach (var row in rows)
-                {
-                    writer.Write(row.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-                    writer.Write('\t');
-                    writer.Write(row.Id);
-                    writer.Write('\t');
-                    writer.Write(row.SecondsField);
-                    writer.Write('\t');
-                    writer.WriteLine(row.Title);
-                }
-                writer.Flush();
+                stream.Write(bytes);
                 stream.Flush(flushToDisk: true);
             }
-            var reloaded = Load(temporary);
-            reloaded.VerifyTime(original);
-            if (!reloaded.rows.SequenceEqual(rows))
-                throw new HistoryEditException("临时文件的记录与当前数据不一致，导出已阻止。");
+            if (!File.ReadAllBytes(temporary).AsSpan().SequenceEqual(bytes))
+                throw new HistoryEditException("临时文件校验失败，导出已阻止。");
 
             // No replacement, including hard links, symbolic links and files created during validation.
             File.Move(temporary, destination, overwrite: false);
@@ -110,12 +116,37 @@ public sealed partial class ReadingHistory
         }
     }
 
-    private void VerifyTime(ReadingHistory original)
+    internal byte[] ToTsv()
+    {
+        EnsureKindleTotal(days.Values.Sum());
+        using var stream = new MemoryStream();
+        using var writer = new StreamWriter(stream, Utf8, leaveOpen: true) { NewLine = "\n" };
+        writer.WriteLine(Header);
+        foreach (var row in rows)
+        {
+            writer.Write(row.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+            writer.Write('\t');
+            writer.Write(row.Id);
+            writer.Write('\t');
+            writer.Write(row.SecondsField);
+            writer.Write('\t');
+            writer.WriteLine(row.Title);
+        }
+        writer.Flush();
+        return stream.ToArray();
+    }
+
+    internal static void EnsureKindleTotal(decimal total)
     {
         const long largestExactAwkTotal = 9_007_199_254_740_991;
-        var total = days.Values.Sum();
         if (total > largestExactAwkTotal)
-            throw new HistoryEditException("累计秒数超过 Kindle AWK 可精确统计的范围，导出已阻止。");
+            throw new HistoryEditException("累计秒数超过 Kindle AWK 可精确统计的范围。");
+    }
+
+    private void VerifyTime(ReadingHistory original)
+    {
+        var total = days.Values.Sum();
+        EnsureKindleTotal(total);
         if (rows.Length != original.rows.Length || !days.SequenceEqual(original.days) ||
             total != original.days.Values.Sum() ||
             !rows.Select(row => (row.Date, row.SecondsField))

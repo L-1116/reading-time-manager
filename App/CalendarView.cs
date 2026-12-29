@@ -7,7 +7,7 @@ using System.Windows.Media;
 
 namespace ReadingTimeManager;
 
-public partial class MainWindow
+public partial class ArchiveView
 {
     private static readonly string[] Weekdays = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
     private static readonly string[] HeatLabels = ["0", "<30分", "30分起", "1时起", "2时起", "3时起", "4时起"];

@@ -1,27 +1,92 @@
-# Reading Time Manager 0.2.0
+# Reading Time Manager 0.3.1
 
-Reading Time Manager 是一个 Windows 桌面工具，用来打开 Kindle 阅读统计插件生成的 `reading-time.tsv`，查看每日、书籍和累计统计，合并书籍记录并另存完整 TSV。导入的文件始终受保护。
+Reading Time Manager 是 Windows x64 便携工具，可以为 Kindle 阅读记录保存本地快照、在多个标签页比较统计、合并书籍和多份阅读数据，并导出 Kindle 标准 TSV。
 
-[下载 v0.2.0 · Windows x64](https://github.com/L-1116/reading-time-manager/releases/tag/v0.2.0) · [Kindle 阅读时长统计插件](https://github.com/L-1116/kindle-reading-records-enhanced)
+## 从 v0.2.0 升级
 
-## 使用
+[下载 Windows x64 便携版](https://github.com/L-1116/reading-time-manager/releases/download/v0.3.1/Reading-Time-Manager-0.3.1-win-x64.zip) · [版本说明与校验值](https://github.com/L-1116/reading-time-manager/releases/tag/v0.3.1)
 
-解压 Windows x64 ZIP，双击顶层的 `ReadingTimeManager.exe`。`app/` 内是程序依赖，不需要打开；请将它和 EXE 一起移动。无需安装 .NET 或 Python。升级时解压到新目录，不要覆盖旧版的平铺目录。
+- **本地档案与多标签页**。导入一次即可离线查看。把不同设备的历史分别打开，各自的筛选、滚动位置和撤销记录会保留。
+- **合并多份阅读记录**。先看各档案贡献的时长，再核对疑似重复的部分。确认后保存为新档案，原档案保留。
+- **重命名修复**。修复首页保存档案名称时可能闪退的问题。已经打开的标签页会同步更新名称。
 
-从应用的「打开 TSV…」选取 Kindle 的 `reading-time/reading-time.tsv`，或把单个 `.tsv` 拖到窗口。应用会尝试恢复上次成功打开的路径，也可以用「重新读取」刷新数据。只用只读权限打开记录；记忆路径保存在 Windows 当前用户注册表 `HKCU\Software\ReadingTimeManager`，不在 Kindle 数据目录。
+请解压到新文件夹。已有本地档案库的用户请先退出软件，备份旧版的 `data/`，再将它复制到还没有档案的新版目录。若两边已有数据，请分别保留，避免覆盖。
 
-- **每日时长**：灰度月历、按日分书明细，以及月份概览、排名和趋势。
-- **阅读书籍**：书名或 ID 搜索、范围和排序、单书指标及月历。默认显示有正时长的全部书籍；可启用 Kindle 的满 5 分钟筛选。
-- **累计时长**：按周、年、全部历史查看时长、阅读日、书数和趋势，支持最近 8 周详情。
+## 开始使用
 
-导入使用当前 Kindle Standard 源码与历史版本的 `date / book_id / seconds / title` 表头，秒数按日和书聚合。同名不同 ID 不在书架或单书统计中合并；月份排名采用 Kindle 的按显示书名汇总口径。未来日期保留在日历及相关详情，但不计入截至今天的累计统计和书籍列表。封面、阅读进度和小时明细并不在这个 TSV 中，客户端不会猜测。损坏文件会报告原因，且不会导入部分数据。
+解压 ZIP 后运行顶层的 `ReadingTimeManager.exe`。请一起保留 `app/` 和 EXE，程序已包含 .NET 运行时。在能够写入的软件目录中运行。
+
+- **导入**。从首页选取 Kindle 的 `reading-time/reading-time.tsv`，也可将一个 TSV 拖到窗口。导入成功后会保存逐字节相同的本地快照，断开 Kindle 后仍可打开。再次导入完全相同的 TSV 会打开已有档案。带新增数据的快照独立保存。本次运行中导入的文件可在标签页中用「重读源 TSV」检查更新。
+- **最近打开**。按最近打开时间排列，显示累计时长、书籍数量、首次保存时间和档案类型。可打开、重命名、导出或删除档案。删除只影响本地档案，需先确认。
+- **标签页**。启动后显示首页。「首页」和「+」可随时返回档案列表。每份档案只开一个标签页，筛选、日期、滚动位置、工作数据和撤销记录独立保留。关闭有修改的标签页或退出时，可保存为新档案、放弃修改或取消。
+- **统计**。「每日时长」包含月历、按日分书明细和月份趋势。「阅读书籍」支持标题和 ID 搜索、日期范围和排序，可启用 Kindle 的满 5 分钟筛选。「累计时长」支持按周、年和全部历史查看。未来日期保留在日历和相关详情中，合并预览和档案列表按完整历史统计。
+
+## 本地档案
+
+程序以发布目录为基准定位档案库。移动软件或备份时，一并复制 `data/` 即可。
+
+```text
+ReadingTimeManager/
+├── ReadingTimeManager.exe
+├── app/
+└── data/
+    ├── archives/
+    │   └── <档案编号>/
+    │       ├── reading-time.tsv
+    │       ├── metadata.json
+    │       └── lineage.json
+    ├── exports/
+    └── library.lock
+```
+
+每份档案有独立编号。索引从已保存的元数据生成，记录文件和元数据写入完成后再将整个档案加入列表。`exports/` 保存本机导出的指纹和来源元数据，便于识别放回 Kindle 后追加记录的文件。后续档案继承必要的来源信息，删除旧档案后仍可分析已有合并关系。备份时保留整个 `data/`。
+
+## 两个季度的记录怎么合并？
+
+以下是 v0.3.1 使用合成记录的界面截图。判断前先确认两份档案的来源。日期、书名和时长相同，也可能是两次独立阅读。
+
+### 场景一 · 6 月底的备份已经包含第一季度
+
+3 月底备份有 30 小时，6 月底累计有 60 小时。直接相加会得到 90 小时。点击「分析重复历史」，可以看到 1 月 1 日至 3 月 31 日的 90 条记录需要判断。
+
+![合并分析标出第一季度的 30 小时疑似共同历史](docs/images/quarter-analysis.png)
+
+点击「对照日历与书籍」，展开「按书对照整段时长」。这里的四本书在两边时长一致。确认是同一份备份历史后，选择「同一次阅读 · 只计一次」，预计合并时长为 **60 小时**。
+
+![按书核对两份备份中第一季度每本书的阅读时长](docs/images/quarter-books.png)
+
+### 场景二 · 换机后只重叠了 15 天
+
+旧设备保存了第一季度的记录。新设备带过来 3 月 17 日至 31 日的历史，还记录了后续阅读。本例的本地档案库保留了这 15 天的迁移快照，软件据此定位两份档案中的共同片段。缺少可定位的快照时，部分重叠可能无法识别。
+
+点击 3 月 31 日。左右两边都有《海洋图鉴》的 25 分钟，新设备还多读了 10 分钟《城市与河流》。日期上的 **＋** 表示当天还有疑似范围之外的阅读。
+
+![双栏日历中两份记录共有 25 分钟，右侧另有 10 分钟](docs/images/transfer-calendar.png)
+
+确认迁移的 15 条记录只计一次后，合计从 65 小时 10 分变为 **60 小时 10 分**。额外的 10 分钟仍在。若两段阅读彼此独立，请选择「独立阅读 · 都保留」。判断适用于整段，保存前可以返回修改。
+
+![合并预览仅排除 5 小时，保留其余阅读](docs/images/transfer-result.png)
 
 ## 合并与导出
 
-1. 在「阅读书籍」点击「合并书籍」，勾选至少两本书，再点「预览合并」。搜索或切换筛选时会保留已勾选项。
-2. 分别选择要保留的原标题和书籍 ID。预览按完整历史统计，包含未来日期。同一天读过多本参与书籍时，合并后按同一阅读日计算。空 ID 和 `unknown` 的记录按原标题识别，有可用标题时可并入一个有效 ID。一个 ID 对应多个可用原标题时，软件会阻止涉及该 ID 的合并。
-3. 确认后，三个统计视图会使用合并后的数据。「撤销」可逐步恢复此前的状态。重新导入或退出应用会清空撤销历史；已经导出的文件照常保留。
-4. 点「导出 TSV」，选一个空闲路径。推荐文件名为 `reading-time.tsv`。导出保留原始记录顺序、日期和秒数，包括重复行和零秒记录。应用会校验记录数、每日和累计秒数，重新读取临时 TSV 后才将其保存为目标文件。目标位置须无同名文件。
+### 合并多份阅读数据
+
+1. 点击首页的「合并阅读数据」，勾选两份或更多档案。对于有未保存修改的标签页，选择「已保存档案」或「当前标签页工作数据」。
+2. 点击「分析重复历史」。预览显示各档案原有、排除及新增时长、直接相加时长、预计合并时长、阅读天数和书籍数量。相同的有效书籍 ID 归为一本书。同名不同 ID 保持独立，空 ID 和 `unknown` 沿用原有分组规则。
+3. 点击「对照日历与书籍」，两侧日历会同步切换日期。绿色标出本范围内的记录，灰色标出其他阅读，带加号表示两者都有。展开「按书对照整段时长」可按书名和 ID 查看两边的累计时长。点击日期核对书名、ID 和时长，留意同一天范围外的记录。判断作用于整段，返回合并分析后仍可修改。选择确认为共同历史或保留为独立阅读。按勾选顺序保留记录。共同记录的标题或 ID 有差异时，采用较早勾选档案中的版本。
+4. 完成判断后确认，新档案带有「合并」标识并在新标签页打开。源档案及其标签页继续保留。
+
+导入使用 SHA-256 识别完全相同的 TSV。每次读取原始快照时，记录按来源和位置保留独立身份。书籍编辑会保留身份，跨档案合并会继承已确认的对应关系。本机导出后继续追加的文件可通过已知的字节前缀恢复原有身份。外部快照的共同前缀，或能由已保存历史定位的内部连续区段，会附上匹配依据供用户确认。相同字段可能来自多次阅读，因此不会对 TSV 逐行去重。
+
+历史经外部工具改写、重排或截断，且缺少本地来源或可定位的快照时，某些重叠可能无法识别。重叠日期和相同时长本身不足以判断是否重复。
+
+### 合并书籍
+
+1. 在「阅读书籍」点击「合并书籍」，勾选至少两本书，再点「预览合并」。搜索或切换筛选时会保留勾选。
+2. 分别选择保留的原标题和书籍 ID。预览包含封面影响和阅读天数变化。同一天的记录只算一个阅读日。空 ID 和 `unknown` 的记录按原标题识别，有可用标题时可并入有效 ID。一个 ID 对应多个可用原标题时，软件会阻止涉及该 ID 的书籍合并。
+3. 确认后三个统计视图使用工作数据。「撤销」可逐步恢复。可另存为新档案，也可直接导出。
+
+首页的「导出 TSV」导出已保存档案，标签页中的「导出 TSV」导出当前工作数据。请选择空闲位置，建议文件名为 `reading-time.tsv`。导出写入并校验完整的 `date / book_id / seconds / title` TSV，保留记录顺序、日期、秒数、零秒记录和合法重复行。导出文件夹只接收这个 TSV，Kindle 上的文件不会自动替换。
 
 ### Kindle 上的封面和后续阅读
 
@@ -37,29 +102,21 @@ Kindle 计时服务继续使用原电子书的 `cdeKey`。日后阅读另一个 
 2. 服务停止后，先把 `/mnt/us/reading-time/reading-time.tsv` 备份到电脑。以这份最新副本重新合并，避免覆盖整理期间 Kindle 新增的记录。将导出文件传到同一个 Kindle 数据目录中的临时名字，确认复制完整后再将它替换为 `reading-time.tsv`。保留原始备份，等替换完成后再打开统计界面，因为部分版本会在打开时恢复计时服务。
 3. 恢复原有 Upstart 作业（维护端为 `/sbin/initctl start native-reading-time`），确认状态为 `start/running`，然后重开「阅读记录」。统计缓存随新会话从 TSV 重建。封面缓存和自定义封面关联留在设备原位置。
 
-以上停止、写出缓冲和重启机制来自已检查的 [Kindle daemon 与 Upstart 配置](https://github.com/L-1116/kindle-reading-records-enhanced/tree/04a3e9e9b4536d6f9d8d77bf4efbc3be67b335e2/native-reading-time-package)。0.2.0 已做离线 AWK 和 daemon 追加测试。设备上的 Upstart 停启、复制或弹出期间的服务行为，以及实际封面显示仍需 Kindle 真机验证。遇到不同作业、仅有 USB 访问或无法确认服务状态时，请先保留导出文件和设备原件。
+以上停止、写出缓冲和重启机制来自已检查的 [Kindle daemon 与 Upstart 配置](https://github.com/L-1116/kindle-reading-records-enhanced/tree/04a3e9e9b4536d6f9d8d77bf4efbc3be67b335e2/native-reading-time-package)。此前的离线测试已用原版 AWK 检查日历、书籍明细和累计统计，并用 Standard 9.8.1 与 9.8.3 的 daemon 验证合并 TSV 可以继续追加。测试在 Windows 上离线运行。设备上的 Upstart 停启、复制或弹出期间的服务行为，以及实际封面显示需要 Kindle 真机验证。遇到不同作业、仅有 USB 访问或无法确认服务状态时，请先保留导出文件和设备原件。
 
 如果设备有 `reading-intervals.tsv` 或未完成的计时事务，请保留导出文件供电脑使用，暂停手动替换。9.8.3 测试分支的 `reading-data.sh` 和 `reading-hours.lua` 分别处理日汇总和按书计时区段。单换日汇总后，旧 ID 的小时明细仍在原处，目标书的小时分布可能只显示部分记录。未完成事务还可能依赖原文件的字节偏移。
 
-## 界面演示
-
-截图使用合成阅读记录。
-
-| 每日统计 | 勾选书籍 | 合并预览 |
-| --- | --- | --- |
-| [![每日时长与月历](docs/images/daily.png)](docs/images/daily.png) | [![勾选参与合并的书籍](docs/images/merge-selection.png)](docs/images/merge-selection.png) | [![选择标题与 ID，查看合并结果](docs/images/merge-confirm.png)](docs/images/merge-confirm.png) |
-
 ## 开发
 
-`Core/` 保存 TSV 读取、编辑与统计，`App/` 是 WPF UI，`Tests/` 使用合成记录。开发需要 .NET 10 SDK。`App/Assets` 已包含从插件 Standard `launcher-icon.png` 裁切缩放的图标，正常构建无需 Python。重建图标时使用 Python + Pillow，并运行 `python convert_icon.py <原版 launcher-icon.png 路径>`。
+`Core/` 保存 TSV、档案存储和合并逻辑，`App/` 是 WPF 界面，`Tests/` 使用合成记录。开发需要 .NET 10 SDK。图标已随源代码保存，正常构建无需 Python。
 
 ```powershell
 dotnet run --project Tests -c Release
-$out = 'dist/Reading-Time-Manager-0.2.0-win-x64'
+$out = 'dist/Reading-Time-Manager-0.3.1-win-x64'
 dotnet publish App -c Release -r win-x64 --self-contained true -p:DebugType=None -o $out
 if ($LASTEXITCODE) { throw 'Publish failed' }
 & ./Tests/Test-PublishedManifest.ps1 -ExePath "$out/ReadingTimeManager.exe"
 Compress-Archive -Path $out -DestinationPath "$out.zip" -Force
 ```
 
-测试使用离屏布局。可用 `-- <输出目录>` 生成 PNG，也可用 `-- <输出目录> <awk.exe 路径> <原版 reading-insights-cache.awk 路径>` 对照 Kindle 原版聚合。继续加上 `<Git Bash 路径> <一个或多个原版 daemon 脚本路径>` 可检查原版追加以及 TERM 写出缓冲的行为，使用固定的书籍元数据和计时桶。带写入日志的版本需要在 daemon 脚本旁放置其同版本的 `reading-data.sh`。
+测试使用离屏 WPF 布局。可用 `-- <输出目录>` 生成测试截图。继续传入 `<awk.exe 路径> <原版 reading-insights-cache.awk 路径>` 可对照 Kindle 聚合结果。再传入 `<Git Bash 路径> <一个或多个原版 daemon 脚本路径>` 可检查追加和 TERM 写出缓冲的行为。带写入日志的版本需要在 daemon 脚本旁放置同版本的 `reading-data.sh`。

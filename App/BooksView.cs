@@ -7,7 +7,7 @@ using System.Windows.Input;
 
 namespace ReadingTimeManager;
 
-public partial class MainWindow
+public partial class ArchiveView
 {
     private sealed class BookRow(BookReading reading, bool isChecked, Action<Book, bool>? setChecked)
     {

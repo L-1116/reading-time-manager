@@ -36,6 +36,7 @@ internal static partial class Program
             var history = TestSynthetic(synthetic);
             TestInvalid(root);
             var (source, exported) = TestEditing(root);
+            var combined = TestArchives(root);
             TestWpf(fixture, synthetic, root, args.FirstOrDefault());
             if (args.Length >= 3)
             {
@@ -43,6 +44,7 @@ internal static partial class Program
                 var script = Path.GetFullPath(args[2]);
                 CompareAwk(history, synthetic, Path.Combine(root, "synthetic-awk"), awk, script);
                 TestKindleEditing(source, exported, root, awk, script, args.Skip(3).ToArray());
+                TestKindleMerged(combined, root, awk, script, args.Skip(3).ToArray());
             }
             Console.WriteLine("PASS: synthetic fixtures, import/reload integrity, WPF navigation and off-screen layout.");
         }
@@ -145,20 +147,23 @@ internal static partial class Program
     {
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
         var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        var window = new MainWindow(() => Today, remember: false);
-        var surface = window.TestSurface;
+        var library = new ArchiveLibrary(Path.Combine(root, "wpf", "data"));
+        var window = new MainWindow(() => Today, library);
+        Has(window.TestSurface, "最近打开", "还没有阅读档案");
+        Snap(window.TestSurface, snapshots, "archive-home-empty");
         Pump(window.OpenAsync(Path.Combine(root, "missing.tsv")));
-        Has(surface, "找不到文件");
+        Has(window.TestSurface, "找不到文件");
         var emptyPath = Path.Combine(root, "empty.tsv");
         File.WriteAllText(emptyPath, Header);
         Pump(window.OpenAsync(emptyPath));
-        Has(surface, "没有阅读记录");
+        Has(window.ActiveView!, "没有阅读记录");
         var hash = Hash(fixture);
         var modified = File.GetLastWriteTimeUtc(fixture);
         Pump(window.OpenAsync(fixture));
+        var surface = window.ActiveView!;
         Has(surface, "每日时长", "当日详情", "合成样本：月球漫步");
         Assert(window.Icon is not null, "missing window icon");
-        Snap(surface, snapshots, "daily");
+        Snap(window.TestSurface, snapshots, "daily");
         Click(surface, button => AutomationProperties.GetName(button).StartsWith("2026-09-27"));
         Has(surface, "合成样本：海洋图鉴");
         Click(surface, button => AutomationProperties.GetName(button) == "上个月");
@@ -167,8 +172,8 @@ internal static partial class Program
         Has(surface, "月份详情", "每日阅读趋势");
         Click(surface, button => Caption(button).Contains("阅读书籍"));
         Has(surface, "2 本书");
-        Snap(surface, snapshots, "books");
-        TestWpfEditing(window, surface, fixture, snapshots);
+        Snap(window.TestSurface, snapshots, "books");
+        TestWpfEditing(surface, window.TestSurface, fixture, snapshots);
         var bookList = Elements(surface).OfType<ListBox>().Single();
         var search = Elements(surface).OfType<TextBox>().Single();
         search.Text = "海洋";
@@ -181,22 +186,24 @@ internal static partial class Program
         { RoutedEvent = UIElement.PreviewKeyDownEvent };
         bookList.RaiseEvent(key);
         Has(surface, "单书详情", "阅读进度和小时分布");
-        Snap(surface, snapshots, "book-detail");
+        Snap(window.TestSurface, snapshots, "book-detail");
         Click(surface, button => Caption(button).Contains("累计时长"));
         Has(surface, "2026-09-28 至 10-04", "1小时12分");
-        Snap(surface, snapshots, "total-week");
+        Snap(window.TestSurface, snapshots, "total-week");
         Click(surface, button => Caption(button).Contains("最近 8 周趋势"));
         Has(surface, "每周阅读时长");
         Click(surface, button => Caption(button).Contains("返回累计时长"));
         Click(surface, button => Caption(button) == "按年");
         Has(surface, "2026 年", "1小时58分");
-        Snap(surface, snapshots, "total-year");
+        Snap(window.TestSurface, snapshots, "total-year");
         Click(surface, button => Caption(button) == "9月");
         Has(surface, "月份详情", "2026 年 9 月");
         Click(surface, button => Caption(button).Contains("返回累计时长"));
         Click(surface, button => Caption(button) == "全部历史");
         Has(surface, "1小时58分");
-        Pump(window.ReloadAsync());
+        Pump(window.OpenAsync(fixture));
+        Has(window.TestSurface, "已有内容完全相同的档案");
+        Assert(ReferenceEquals(surface, window.ActiveView), "duplicate import opened a new tab");
         Has(surface, "1小时58分");
         Equal(hash, Hash(fixture));
         Equal(modified, File.GetLastWriteTimeUtc(fixture));
@@ -205,23 +212,25 @@ internal static partial class Program
         File.WriteAllText(broken, Header + "2026-09-30\tid\t24\t正常\n损坏行\n");
         var brokenHash = Hash(broken);
         Pump(window.OpenAsync(broken));
-        Has(surface, "第 3 行", "上次成功导入", "1小时58分");
-        Equal(fixture, window.CurrentPath);
+        Has(window.TestSurface, "第 3 行");
+        Assert(ReferenceEquals(surface, window.ActiveView), "invalid file switched tabs");
         Equal(brokenHash, Hash(broken));
         var before = Hash(synthetic);
         Pump(window.OpenAsync(synthetic));
-        Has(surface, "未来日期", "《中文》 & \"星\" / 📖");
-        Pump(window.ReloadAsync());
+        Has(window.ActiveView!, "未来日期", "《中文》 & \"星\" / 📖");
+        Pump(window.OpenAsync(synthetic));
         Equal(before, Hash(synthetic));
-        Snap(surface, snapshots, "daily-narrow", 867, 585, 1.5);
-        Click(surface, button => Caption(button).Contains("阅读书籍"));
-        var syntheticList = Elements(surface).OfType<ListBox>().Single();
-        var limit = Elements(surface).OfType<CheckBox>().Single();
+        var secondView = window.ActiveView!;
+        Snap(window.TestSurface, snapshots, "daily-narrow", 867, 585, 1.5);
+        Click(secondView, button => Caption(button).Contains("阅读书籍"));
+        var syntheticList = Elements(secondView).OfType<ListBox>().Single();
+        var limit = Elements(secondView).OfType<CheckBox>().Single();
         Equal(5, syntheticList.Items.Count);
         limit.IsChecked = true;
         Equal(2, syntheticList.Items.Count);
-        Click(surface, button => Caption(button) == "最近 7 天");
+        Click(secondView, button => Caption(button) == "最近 7 天");
         Equal(1, syntheticList.Items.Count);
+        TestWpfArchives(window, library, surface, secondView, fixture, snapshots);
         application.Shutdown();
     }
 

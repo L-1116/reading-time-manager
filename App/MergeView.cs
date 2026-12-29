@@ -1,15 +1,11 @@
-using Microsoft.Win32;
 using ReadingTimeManager.Core;
-using System.ComponentModel;
-using System.Diagnostics;
-using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 
 namespace ReadingTimeManager;
 
-public partial class MainWindow
+public partial class ArchiveView
 {
     private readonly HashSet<int> mergeSelection = [];
     private bool mergeMode;
@@ -60,9 +56,9 @@ public partial class MainWindow
 
     private void ShowMergeDialog(ReadingHistory history)
     {
-        if (busy || !ReferenceEquals(session.History, history) || mergeSelection.Count < 2) return;
+        if (!ReferenceEquals(session.History, history) || mergeSelection.Count < 2) return;
         var selected = SelectedBooks(history);
-        var dialog = new MergeWindow(history, selected, (Style)FindResource(typeof(Button))) { Owner = this, Icon = Icon };
+        var dialog = new MergeWindow(history, selected, (Style)FindResource(typeof(Button))) { Owner = Window.GetWindow(this), Icon = Window.GetWindow(this)?.Icon };
         if (dialog.ShowDialog() != true || dialog.Preview is not { } preview) return;
         ApplySelectedMerge(preview.Title, preview.Id);
     }
@@ -72,8 +68,8 @@ public partial class MainWindow
 
     internal void ApplySelectedMerge(string title, string id)
     {
-        if (busy || !mergeMode || session.History is not { } history) return;
-        var selected = SelectedBooks(history).Select(reading => reading.Book).ToArray();
+        if (!mergeMode) return;
+        var selected = SelectedBooks(session.History).Select(reading => reading.Book).ToArray();
         try
         {
             session.Merge(selected, title, id);
@@ -193,18 +189,12 @@ public partial class MainWindow
         }
     }
 
-    private void SetBusy(bool value)
-    {
-        busy = value;
-        Page.IsEnabled = OpenButton.IsEnabled = !busy;
-        ReloadButton.IsEnabled = !busy && session.Path is not null;
-        RefreshEditControls();
-    }
-
     private void RefreshEditControls()
     {
-        UndoButton.IsEnabled = ExportButton.IsEnabled = !busy && session.CanUndo;
-        SessionStatus.Text = session.CanUndo ? "本地 · 会话内有修改" : "本地 · 原文件受保护";
+        UndoButton.IsEnabled = session.CanUndo;
+        SaveButton.IsEnabled = IsDirty;
+        ExportButton.IsEnabled = true;
+        SessionStatus.Text = IsDirty ? "本地 · 会话内有修改" : "本地 · 已保存档案";
     }
 
     private void RefreshAfterEdit(string notice)
@@ -214,40 +204,11 @@ public partial class MainWindow
         SetNotice(notice);
         RefreshEditControls();
         Render();
+        EditChanged?.Invoke(this);
     }
 
     private void UndoMerge(object sender, RoutedEventArgs args)
     {
-        if (!busy && session.Undo()) RefreshAfterEdit("已撤销上一次合并。");
-    }
-
-    private async void ExportHistory(object sender, RoutedEventArgs args)
-    {
-        if (busy || !session.CanUndo) return;
-        var picker = new SaveFileDialog { Title = "导出 Kindle 阅读记录", FileName = "reading-time.tsv", DefaultExt = ".tsv",
-            Filter = "TSV 阅读记录 (*.tsv)|*.tsv", AddExtension = true, OverwritePrompt = false,
-            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) };
-        if (picker.ShowDialog(this) != true) return;
-        SetBusy(true);
-        SetNotice("正在验证并导出完整阅读记录…");
-        try
-        {
-            await session.ExportAsync(picker.FileName);
-            SetNotice($"已导出完整 TSV · {picker.FileName}");
-            if (MessageBox.Show(this, "完整 TSV 已保存。替换 Kindle 文件前请参阅随附 README 的安全步骤。\n\n打开导出文件夹？",
-                "导出完成", MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
-            {
-                try { Process.Start(new ProcessStartInfo(Path.GetDirectoryName(picker.FileName)!) { UseShellExecute = true }); }
-                catch (Exception error) when (error is Win32Exception or InvalidOperationException)
-                {
-                    SetNotice($"已导出完整 TSV · {picker.FileName}。无法打开文件夹。");
-                }
-            }
-        }
-        catch (Exception error) when (error is HistoryEditException or HistoryFormatException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-        {
-            SetNotice($"导出失败。{error.Message}");
-        }
-        finally { SetBusy(false); }
+        if (session.Undo()) RefreshAfterEdit("已撤销上一次合并。");
     }
 }

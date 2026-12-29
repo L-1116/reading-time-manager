@@ -6,7 +6,7 @@ using System.Windows.Controls.Primitives;
 
 namespace ReadingTimeManager;
 
-public partial class MainWindow
+public partial class ArchiveView
 {
     private void RenderTotal(ReadingHistory history)
     {

@@ -70,6 +70,14 @@ public sealed partial class ReadingHistory
         catch (DecoderFallbackException) { throw new HistoryFormatException("文件不是有效的 UTF-8 文本。请选择 Kindle 原始 TSV。"); }
     }
 
+    internal static ReadingHistory Load(byte[] bytes)
+    {
+        using var stream = new MemoryStream(bytes, writable: false);
+        using var reader = new StreamReader(stream, Utf8, detectEncodingFromByteOrderMarks: false);
+        try { return Parse(reader); }
+        catch (DecoderFallbackException) { throw new HistoryFormatException("文件不是有效的 UTF-8 文本。请选择 Kindle 原始 TSV。"); }
+    }
+
     private static ReadingHistory Parse(TextReader reader)
     {
         var header = reader.ReadLine();
@@ -217,5 +225,7 @@ public sealed partial class ReadingHistory
         public Dictionary<DateOnly, long> Days { get; } = new();
     }
 
-    private sealed record HistoryRow(DateOnly Date, string Id, long Seconds, string SecondsField, string Title);
+    internal sealed record HistoryRow(DateOnly Date, string Id, long Seconds, string SecondsField, string Title);
+    internal ReadOnlySpan<HistoryRow> Rows => rows;
+    internal static ReadingHistory FromRows(HistoryRow[] rows) => new(rows);
 }

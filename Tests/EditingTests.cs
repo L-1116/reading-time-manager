@@ -34,9 +34,8 @@ internal static partial class Program
         File.WriteAllText(source, (Header + string.Join('\n', records)).Replace("\n", "\r\n"), new UTF8Encoding(true));
         var hash = Hash(source);
         var timestamp = File.GetLastWriteTimeUtc(source);
-        var session = new HistorySession();
-        session.OpenAsync(source).GetAwaiter().GetResult();
-        var baseline = session.History!;
+        var baseline = ReadingHistory.Load(source);
+        var session = new HistorySession(baseline);
         Assert(!session.CanUndo, "fresh import contains undo steps");
         var a = BookWithId(baseline, "A");
         var b = BookWithId(baseline, "B");
@@ -71,7 +70,7 @@ internal static partial class Program
         Assert(!File.Exists(failedDestination) && !Directory.EnumerateFiles(root, ".reading-time-*.tmp").Any(),
             "failed export retained temporary or output files");
         var racedDestination = Path.Combine(root, "concurrent.tsv");
-        var attempts = new[] { session.ExportAsync(racedDestination), session.ExportAsync(racedDestination) };
+        var attempts = new[] { Task.Run(() => session.History.Export(racedDestination, source, baseline)), Task.Run(() => session.History.Export(racedDestination, source, baseline)) };
         try { Task.WhenAll(attempts).GetAwaiter().GetResult(); }
         catch (Exception error) when (error is HistoryEditException or IOException) { }
         Equal(1, attempts.Count(attempt => attempt.IsCompletedSuccessfully));
@@ -111,7 +110,7 @@ internal static partial class Program
         Assert(!session.Undo() && !session.CanUndo, "undo stack did not empty");
         Equal(outputText, File.ReadAllText(exported));
         session.Merge(pair, a.Title, b.Id);
-        session.OpenAsync(source).GetAwaiter().GetResult();
+        session = new HistorySession(ReadingHistory.Load(source));
         Assert(!session.CanUndo, "re-import did not clear history");
         Equal(hash, Hash(source));
         Equal(timestamp, File.GetLastWriteTimeUtc(source));
@@ -137,7 +136,7 @@ internal static partial class Program
         Console.WriteLine("PASS: two- and three-book merges, identity validation, undo, round-trip, time invariants, no-clobber and failure cleanup.");
         return (source, exported);
 
-        void AwaitExport(string path) => session.ExportAsync(path).GetAwaiter().GetResult();
+        void AwaitExport(string path) => session.History.Export(path, source, baseline);
     }
 
     private static void TestKindleEditing(string source, string exported, string root, string awk, string script, string[] daemonArgs)
@@ -244,14 +243,14 @@ internal static partial class Program
             Equal(expected.DaySeconds(day), actual.DaySeconds(day));
     }
 
-    private static void TestWpfEditing(MainWindow window, FrameworkElement surface, string fixture, string? snapshots)
+    private static void TestWpfEditing(ArchiveView surface, FrameworkElement layout, string fixture, string? snapshots)
     {
-        Assert(!ButtonFor("撤销").IsEnabled && !ButtonFor("导出 TSV").IsEnabled, "fresh import edit buttons");
+        Assert(!ButtonFor("撤销").IsEnabled && ButtonFor("导出 TSV").IsEnabled, "fresh import edit buttons");
         Click(surface, button => Caption(button) == "合并书籍");
         Has(surface, "已勾选 0 本");
         var preview = ButtonFor("预览合并…");
         Assert(!preview.IsEnabled, "preview without two selected books");
-        Snap(surface, null, "merge-selection");
+        Snap(layout, null, "merge-selection");
         var list = Elements(surface).OfType<ListBox>().Single();
         var boxes = Visuals(list).OfType<CheckBox>().Where(box => box.Visibility == Visibility.Visible).ToArray();
         Equal(2, boxes.Length);
@@ -262,16 +261,16 @@ internal static partial class Program
         searchBox.Text = "海洋";
         Has(surface, "已勾选 1 本");
         searchBox.Text = "";
-        Snap(surface, null, "restore-filter");
+        Snap(layout, null, "restore-filter");
         boxes = Visuals(list).OfType<CheckBox>().Where(box => box.Visibility == Visibility.Visible).ToArray();
         Equal(1, boxes.Count(box => box.IsChecked == true));
         boxes.Single(box => box.IsChecked == false).SetCurrentValue(ToggleButton.IsCheckedProperty, true);
         Assert(preview.IsEnabled, "preview remained disabled after selecting two books");
-        Snap(surface, snapshots, "merge-selection");
+        Snap(layout, snapshots, "merge-selection");
 
         var history = ReadingHistory.Load(fixture);
         var readings = history.ReadBooks(First, Last).ToArray();
-        var dialog = new MainWindow.MergeWindow(history, readings, (Style)window.FindResource(typeof(Button)));
+        var dialog = new ArchiveView.MergeWindow(history, readings, (Style)surface.FindResource(typeof(Button)));
         var dialogContent = (FrameworkElement)dialog.Content;
         var choices = Elements(dialogContent).OfType<ComboBox>().ToArray();
         Equal(2, choices.Length);
@@ -281,7 +280,7 @@ internal static partial class Program
         Equal(readings[0].Book.Id, dialog.Preview!.Id);
         Has(dialogContent, "最终 ID", "原始封面", "同一天只算一个阅读日", "重新出现独立条目");
         Snap(dialogContent, snapshots, "merge-confirm", 730, 740);
-        window.ApplySelectedMerge(dialog.Preview.Title, dialog.Preview.Id);
+        surface.ApplySelectedMerge(dialog.Preview.Title, dialog.Preview.Id);
         Has(surface, "已合并 2 本书", "1 本书");
         Assert(ButtonFor("撤销").IsEnabled && ButtonFor("导出 TSV").IsEnabled, "edit buttons disabled after merge");
         Click(surface, button => Caption(button).Contains("每日时长"));
@@ -290,7 +289,7 @@ internal static partial class Program
         Has(surface, "1小时12分");
         Click(surface, button => Caption(button) == "撤销");
         Has(surface, "已撤销", "1小时12分");
-        Assert(!ButtonFor("撤销").IsEnabled && !ButtonFor("导出 TSV").IsEnabled, "edit buttons enabled after undo");
+        Assert(!ButtonFor("撤销").IsEnabled && ButtonFor("导出 TSV").IsEnabled, "edit buttons enabled after undo");
         Click(surface, button => Caption(button).Contains("阅读书籍"));
         Has(surface, "2 本书");
 
